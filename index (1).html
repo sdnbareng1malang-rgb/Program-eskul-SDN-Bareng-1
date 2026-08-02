@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Papan Eskul SD</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer onload="if(window.initGoogleAuth) initGoogleAuth();"></script>
+<style>
+  :root{
+    --board: #234436; --board-dark: #1a3327;
+    --chalk: #F6F3EA; --chalk-dim: #cfd8cf;
+    --yellow: #FFC93C; --blue: #4C9FE8; --red: #E8604C;
+    --purple: #B07CE8; --pink: #F07EAE; --teal: #3FC1A6;
+    --wood: #C98A4B; --wood-dark: #a56d38;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:'Nunito', sans-serif;
+    background:
+      radial-gradient(circle at 15% 15%, rgba(255,255,255,0.03), transparent 40%),
+      var(--board);
+    background-image:
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, transparent 1px, transparent 3px),
+      linear-gradient(160deg, var(--board) 0%, var(--board-dark) 100%);
+    color: var(--chalk); min-height:100vh; padding: 28px 18px 60px;
+  }
+  .frame{
+    max-width: 980px; margin: 0 auto;
+    border: 10px solid var(--wood);
+    border-image: linear-gradient(180deg, var(--wood), var(--wood-dark)) 1;
+    border-radius: 6px; padding: 28px clamp(16px,4vw,40px) 40px;
+    position: relative; box-shadow: 0 25px 60px rgba(0,0,0,0.35), inset 0 0 40px rgba(0,0,0,0.25);
+  }
+  header{ text-align:center; margin-bottom: 22px; }
+  .eyebrow{
+    font-family:'Baloo 2', sans-serif; font-size: 13px; letter-spacing: 4px;
+    text-transform: uppercase; color: var(--yellow); opacity:.85; margin-bottom: 6px;
+  }
+  h1{
+    font-family:'Baloo 2', sans-serif; font-weight: 800; font-size: clamp(26px, 5vw, 40px);
+    margin: 0 0 6px; color: var(--chalk); text-shadow: 0 2px 0 rgba(0,0,0,0.2);
+  }
+  .chalk-underline{ width: 160px; height: 10px; margin: 0 auto 12px; opacity:.9; }
+  header p{ color: var(--chalk-dim); font-size: 15px; max-width: 520px; margin: 0 auto; }
+
+  #toast-wrap{
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    z-index: 999; display:flex; flex-direction:column; gap:8px; width: min(92vw, 420px);
+  }
+  .toast{
+    font-family:'Baloo 2', sans-serif; font-weight:600; font-size:14.5px;
+    padding: 12px 16px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+    display:flex; align-items:center; gap:10px; animation: slidein .25s ease;
+  }
+  .toast.ok{ background: var(--teal); color:#04241c; }
+  .toast.warn{ background: var(--red); color:#3a0800; }
+  .toast.info{ background: var(--blue); color:#04203a;}
+  @keyframes slidein{ from{opacity:0; transform:translateY(-12px);} to{opacity:1; transform:translateY(0);} }
+
+  .grid{ display:grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
+  .card{
+    background: var(--chalk); color: #24352a; border-radius: 14px; padding: 18px 18px 16px;
+    position: relative; box-shadow: 0 10px 0 rgba(0,0,0,0.15), 0 14px 24px rgba(0,0,0,0.25);
+    transform: rotate(var(--tilt, 0deg)); transition: transform .15s ease;
+  }
+  .card:hover{ transform: rotate(0deg) translateY(-2px); }
+  .pin{
+    position:absolute; top:-10px; left: 50%; transform: translateX(-50%);
+    width: 18px; height:18px; border-radius:50%;
+    background: radial-gradient(circle at 35% 30%, #fff, var(--pin-color, var(--red)) 60%);
+    box-shadow: 0 3px 5px rgba(0,0,0,0.4);
+  }
+  .card .emoji{ font-size: 34px; display:block; margin-bottom:6px; }
+  .card h3{ font-family:'Baloo 2', sans-serif; font-size: 19px; margin: 0 0 2px; }
+  .card .kuota-label{ font-size: 12.5px; color:#5b6b5f; font-weight:700; margin-bottom:8px; }
+  .meter{
+    height: 14px; border-radius: 999px;
+    background: repeating-linear-gradient(90deg,#e4e0d3,#e4e0d3 6px,#dcd7c8 6px,#dcd7c8 12px);
+    overflow:hidden; margin-bottom: 10px; border: 2px solid rgba(0,0,0,0.08);
+  }
+  .meter-fill{ height:100%; border-radius: 999px 0 0 999px; transition: width .4s ease; }
+  .ribbon{
+    position:absolute; top:14px; right:-8px; background: var(--red); color:#fff;
+    font-family:'Baloo 2', sans-serif; font-weight:800; font-size: 11.5px; letter-spacing: 1px;
+    padding: 5px 12px 5px 14px; border-radius: 4px 0 0 4px; box-shadow: -2px 3px 6px rgba(0,0,0,0.25);
+  }
+  .ribbon::after{
+    content:''; position:absolute; right:-8px; top:0; border-style:solid;
+    border-width: 12px 0 8px 8px; border-color: transparent transparent transparent #8f1a0c;
+  }
+  .card button.daftar{
+    width:100%; font-family:'Baloo 2', sans-serif; font-weight:700; font-size: 14.5px;
+    padding: 10px; border-radius: 10px; border: none; cursor:pointer;
+    background: var(--btn-color, var(--blue)); color: #05203a;
+    transition: filter .15s ease, transform .1s ease;
+  }
+  .card button.daftar:hover{ filter: brightness(1.08); }
+  .card button.daftar:active{ transform: scale(0.98); }
+  .card button.daftar:disabled{ background: #cfd0c9; color: #7a7d74; cursor: not-allowed; }
+
+  .modal-backdrop{
+    position:fixed; inset:0; background: rgba(10,20,15,0.55);
+    display:flex; align-items:center; justify-content:center; z-index: 500; padding: 20px;
+  }
+  .modal{ background: var(--chalk); color:#24352a; border-radius: 16px; padding: 26px; width: min(92vw, 380px); box-shadow: 0 30px 60px rgba(0,0,0,0.4); }
+  .modal h2{ font-family:'Baloo 2', sans-serif; margin: 0 0 4px; font-size: 22px; }
+  .modal .sub{ font-size:13.5px; color:#5b6b5f; margin-bottom:16px; }
+  .field{ margin-bottom: 14px; }
+  .field label{ display:block; font-weight:700; font-size:13px; margin-bottom:5px; color:#3b4a3f; }
+  .field input{
+    width:100%; padding: 10px 12px; border-radius: 9px; border: 2px solid #dcd7c8;
+    font-family:'Nunito',sans-serif; font-size:14.5px; background:#fffdf8;
+  }
+  .field input:focus{ outline:none; border-color: var(--blue); }
+  .modal-actions{ display:flex; gap:10px; margin-top: 18px; }
+  .modal-actions button{ flex:1; padding: 11px; border-radius: 10px; border:none; font-family:'Baloo 2', sans-serif; font-weight:700; cursor:pointer; font-size:14.5px; }
+  .btn-cancel{ background: #e6e2d4; color:#4a4a40; }
+  .btn-submit{ background: var(--teal); color:#04241c; }
+  .btn-submit:hover{ filter: brightness(1.06); }
+
+  .empty{ text-align:center; color: var(--chalk-dim); padding: 40px 10px; font-size:14.5px; }
+  .admin-link, .back-link{
+    display:block; text-align:center; margin-top: 26px; font-size: 12.5px;
+    color: rgba(246,243,234,0.4); text-decoration:none; cursor:pointer; background:none; border:none;
+    width:100%; font-family:'Nunito', sans-serif;
+  }
+  .admin-link:hover, .back-link:hover{ color: var(--chalk-dim); }
+  footer{ text-align:center; margin-top: 22px; font-size: 12px; color: rgba(246,243,234,0.35); }
+  ::selection{ background: var(--yellow); color:#2a2205; }
+
+  /* Login */
+  .login-wrap{ display:flex; justify-content:center; padding: 30px 0 10px; }
+  .login-card{
+    background: var(--chalk); color:#24352a; border-radius: 16px; padding: 30px 28px;
+    width: min(92vw, 360px); box-shadow: 0 20px 45px rgba(0,0,0,0.35); text-align:center;
+  }
+  .login-card .icon{ font-size: 40px; margin-bottom: 6px; }
+  .login-card h2{ font-family:'Baloo 2', sans-serif; margin: 0 0 4px; font-size: 21px; }
+  .login-card .sub{ font-size:13px; color:#5b6b5f; margin-bottom: 18px; }
+  .field-admin{ margin-bottom: 14px; text-align:left; }
+  .field-admin label{ display:block; font-weight:700; font-size:13px; margin-bottom:5px; color:#3b4a3f; }
+  .field-admin input, .field-admin select{
+    width:100%; padding: 10px 12px; border-radius: 9px; border: 2px solid #dcd7c8;
+    font-family:'Nunito',sans-serif; font-size:14.5px; background:#fffdf8;
+  }
+  .field-admin input:focus, .field-admin select:focus{ outline:none; border-color: var(--blue); }
+  .btn-primary{
+    width:100%; padding: 12px; border-radius: 10px; border:none; cursor:pointer;
+    font-family:'Baloo 2', sans-serif; font-weight:800; font-size:15px;
+    background: var(--yellow); color:#2a2205; margin-top: 6px;
+  }
+  .btn-primary:hover{ filter: brightness(1.05); }
+  .login-error{ color: var(--red); font-size: 13px; font-weight:700; margin-top: 10px; min-height: 16px; }
+
+  /* Admin panel (setelah login) */
+  .topbar{ display:flex; justify-content:flex-end; margin-bottom: 6px; }
+  .btn-logout{
+    background: transparent; border: 1px solid rgba(255,255,255,0.3); color: var(--chalk-dim);
+    border-radius: 8px; padding: 7px 14px; cursor:pointer; font-size:12.5px; font-weight:700;
+    font-family:'Baloo 2', sans-serif;
+  }
+  .btn-logout:hover{ border-color: var(--chalk); color: var(--chalk); }
+
+  .admin-panel{
+    background: rgba(255,255,255,0.05); border: 1px dashed rgba(255,255,255,0.25);
+    border-radius: 14px; padding: 20px; margin-bottom: 20px;
+  }
+  .admin-panel h2{ font-family:'Baloo 2', sans-serif; font-size:18px; margin:0 0 4px; }
+  .admin-panel .hint{ color: var(--chalk-dim); font-size:13px; margin-bottom:14px;}
+  .admin-form{ display:grid; grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); gap:10px; align-items:end; }
+  .admin-form .field-admin label{ color: var(--chalk-dim); }
+  .admin-form .field-admin input, .admin-form .field-admin select{ background:#fffdf8; }
+  .admin-form button{
+    grid-column: span 1; background: var(--yellow); color:#2a2205; border:none;
+    font-family:'Baloo 2', sans-serif; font-weight:800; border-radius:10px;
+    padding: 10px; cursor:pointer; height: 42px;
+  }
+  table.roster{ width:100%; border-collapse: collapse; margin-top:8px; }
+  table.roster th, table.roster td{
+    text-align:left; padding: 9px 10px; font-size: 13.5px;
+    border-bottom: 1px solid rgba(255,255,255,0.12); color: var(--chalk);
+  }
+  table.roster th{ color: var(--yellow); font-family:'Baloo 2',sans-serif; font-size:12.5px; text-transform:uppercase; letter-spacing:.5px;}
+  .admin-eskul-row{
+    display:flex; align-items:center; gap:10px; padding: 10px 4px;
+    border-bottom: 1px solid rgba(255,255,255,0.1); flex-wrap: wrap;
+  }
+  .admin-eskul-row .name{ font-weight:800; font-family:'Baloo 2',sans-serif; flex: 1 1 140px; }
+  .admin-eskul-row input[type=number]{
+    width: 70px; padding:6px 8px; border-radius:7px; border:2px solid rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.08); color: var(--chalk); text-align:center;
+  }
+  .admin-eskul-row .filled-tag{ font-size:12.5px; color: var(--chalk-dim); min-width: 70px; }
+  .admin-eskul-row .danger{
+    background: transparent; border: 1px solid rgba(232,96,76,0.6); color: var(--red);
+    border-radius: 8px; padding: 6px 10px; cursor:pointer; font-size:12.5px; font-weight:700;
+  }
+  .admin-eskul-row .danger:hover{ background: rgba(232,96,76,0.15); }
+  .save-note{ font-size:12px; color: var(--chalk-dim); margin-top:6px; }
+
+  .download-bar{ display:flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .btn-download{
+    display:flex; align-items:center; gap:8px; padding: 10px 18px; border-radius: 10px; border:none;
+    cursor:pointer; font-family:'Baloo 2', sans-serif; font-weight:800; font-size:14px;
+  }
+  .btn-download.excel{ background: var(--teal); color:#04241c; }
+  .btn-download.word{ background: var(--blue); color:#04203a; }
+  .btn-download:hover{ filter: brightness(1.08); }
+  .btn-download:disabled{ background:#cfd0c9; color:#7a7d74; cursor:not-allowed; }
+
+  .drive-status-badge{
+    display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700;
+    padding: 4px 10px; border-radius: 999px; margin-bottom: 10px;
+    background: rgba(255,255,255,0.08); color: var(--chalk-dim);
+  }
+  .drive-status-badge.connected{ background: rgba(63,193,166,0.18); color: var(--teal); }
+  .drive-note{ font-size: 12px; color: var(--chalk-dim); margin-top: 8px; line-height:1.5; }
+</style>
+</head>
+<body>
+
+<div id="toast-wrap"></div>
+
+<div class="frame">
+
+  <!-- ======================= HALAMAN PENGUNJUNG ======================= -->
+  <div id="page-pengunjung">
+    <header>
+      <div class="eyebrow">SDN Bareng 1 Malang</div>
+      <h1>Papan Pendaftaran Ekstrakurikuler</h1>
+      <svg class="chalk-underline" viewBox="0 0 160 10"><path d="M2 6 Q 40 -2, 80 6 T 158 5" stroke="#F6F3EA" stroke-width="2.5" fill="none" stroke-linecap="round" opacity="0.7"/></svg>
+      <p>Pilih kegiatan ekstrakurikuler favoritmu. Kalau kuota sudah penuh, papan akan langsung memberi tahu ya!</p>
+    </header>
+
+    <section id="view-daftar">
+      <div id="grid" class="grid"></div>
+    </section>
+
+    <button type="button" class="admin-link" id="btn-goto-admin">🧑‍🏫 Login Guru / Admin</button>
+    <footer>Papan Eskul SD — data tersimpan otomatis</footer>
+  </div>
+
+  <!-- ======================= HALAMAN ADMIN ======================= -->
+  <div id="page-admin" style="display:none;">
+    <header>
+      <div class="eyebrow">Sekolah Dasar</div>
+      <h1>Panel Admin Eskul</h1>
+      <svg class="chalk-underline" viewBox="0 0 160 10"><path d="M2 6 Q 40 -2, 80 6 T 158 5" stroke="#F6F3EA" stroke-width="2.5" fill="none" stroke-linecap="round" opacity="0.7"/></svg>
+      <p>Khusus guru/admin. Kelola eskul, kuota, dan unduh data pendaftar.</p>
+    </header>
+
+    <!-- LOGIN -->
+    <div class="login-wrap" id="login-wrap">
+      <div class="login-card">
+        <div class="icon">🔐</div>
+        <h2>Login Admin</h2>
+        <div class="sub">Masukkan username dan password guru.</div>
+        <div class="field-admin">
+          <label>Username</label>
+          <input id="login-user" type="text" placeholder="Username" autocomplete="username">
+        </div>
+        <div class="field-admin">
+          <label>Password</label>
+          <input id="login-pass" type="password" placeholder="Password" autocomplete="current-password">
+        </div>
+        <button class="btn-primary" id="btn-login">Masuk</button>
+        <div class="login-error" id="login-error"></div>
+      </div>
+    </div>
+
+    <!-- PANEL (tampil setelah login) -->
+    <div id="admin-view" style="display:none;">
+      <div class="topbar"><button class="btn-logout" id="btn-logout">Keluar</button></div>
+
+      <section id="view-admin">
+        <div class="admin-panel">
+          <h2>☁️ Sinkronisasi Google Drive</h2>
+          <div class="hint">Hubungkan supaya data eskul &amp; pendaftar otomatis tersimpan/tersinkron ke Google Drive akun guru, tidak hanya di browser ini.</div>
+          <div id="drive-status-badge" class="drive-status-badge">⚪ Belum terhubung</div>
+          <div class="download-bar">
+            <button class="btn-download excel" id="btn-drive-connect" style="background:var(--yellow); color:#2a2205;">🔗 Hubungkan Google Drive</button>
+            <button class="btn-download word" id="btn-drive-sync" style="display:none;">🔄 Sinkronkan Sekarang</button>
+            <button class="btn-download" id="btn-drive-disconnect" style="display:none; background:#e6e2d4; color:#4a4a40;">Putuskan</button>
+          </div>
+          <div class="drive-note">Data disimpan sebagai file <strong>eskul-board-data.json</strong> di Google Drive akun yang login. Koneksi berlaku selama sesi browser ini terbuka.</div>
+        </div>
+
+        <div class="admin-panel">
+          <h2>Tambah Eskul Baru</h2>
+          <div class="hint">Isi nama, emoji ikon, warna, dan kuota maksimal peserta.</div>
+          <div class="admin-form">
+            <div class="field-admin"><label>Nama Eskul</label><input id="new-name" type="text" placeholder="Contoh: Pramuka"></div>
+            <div class="field-admin"><label>Emoji</label><input id="new-emoji" type="text" placeholder="🏕️" maxlength="4"></div>
+            <div class="field-admin">
+              <label>Warna</label>
+              <select id="new-color">
+                <option value="yellow">Kuning</option><option value="blue">Biru</option>
+                <option value="red">Merah</option><option value="purple">Ungu</option>
+                <option value="pink">Merah muda</option><option value="teal">Hijau tosca</option>
+              </select>
+            </div>
+            <div class="field-admin"><label>Kuota</label><input id="new-quota" type="number" min="1" value="20"></div>
+            <button id="btn-add-eskul">+ Tambah</button>
+          </div>
+        </div>
+
+        <div class="admin-panel">
+          <h2>Kelola Kuota &amp; Hapus Eskul</h2>
+          <div class="hint">Ubah kuota kapan saja. Jika terisi penuh, pendaftar baru otomatis diberi notifikasi.</div>
+          <div id="admin-eskul-list"></div>
+        </div>
+
+        <div class="admin-panel">
+          <h2>Daftar Peserta Terdaftar</h2>
+          <div class="hint">Unduh data pendaftar dalam format Excel atau Word.</div>
+          <div class="download-bar">
+            <button class="btn-download excel" id="btn-download-excel">📊 Download Excel (.xlsx)</button>
+            <button class="btn-download word" id="btn-download-word">📄 Download Word (.doc)</button>
+          </div>
+          <div id="roster-wrap"></div>
+        </div>
+      </section>
+    </div>
+
+    <button type="button" class="back-link" id="btn-goto-pengunjung">← Kembali ke halaman pendaftaran</button>
+    <footer>Papan Eskul SD — data tersimpan otomatis</footer>
+  </div>
+
+</div>
+
+<div id="modal-root"></div>
+
+<script>
+// ================== GANTI KREDENSIAL DI SINI ==================
+const ADMIN_USERNAME = 'admin';
+const ADMIN_PASSWORD = 'eskul2026';
+
+// Isi dengan OAuth Client ID dari Google Cloud Console (lihat panduan setup).
+// Contoh: '123456789-abcxyz.apps.googleusercontent.com'
+const GOOGLE_CLIENT_ID = 'GANTI_DENGAN_CLIENT_ID_ANDA.apps.googleusercontent.com';
+// ================================================================
+
+const COLORS = {
+  yellow: '#FFC93C', blue: '#4C9FE8', red: '#E8604C',
+  purple: '#B07CE8', pink: '#F07EAE', teal: '#3FC1A6'
+};
+const STORAGE_KEY = 'eskul-board-data';
+const SESSION_KEY = 'eskul-admin-session';
+let state = { eskuls: [], peserta: [] };
+let selectedEskulId = null;
+
+// ---------- GOOGLE DRIVE SYNC ----------
+const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const DRIVE_FILENAME = 'eskul-board-data.json';
+const DRIVE_FILE_ID_KEY = 'eskul-drive-file-id';
+let driveTokenClient = null;
+let driveAccessToken = null;
+let driveConnected = false;
+let driveFileId = localStorage.getItem(DRIVE_FILE_ID_KEY) || null;
+let driveSyncTimeout = null;
+
+function initGoogleAuth(){
+  if(typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) return;
+  if(!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.indexOf('GANTI_DENGAN') === 0) return;
+  driveTokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: GOOGLE_CLIENT_ID,
+    scope: DRIVE_SCOPE,
+    callback: async (resp) => {
+      if(resp.error){ toast('Gagal menghubungkan ke Google Drive.', 'warn'); return; }
+      driveAccessToken = resp.access_token;
+      driveConnected = true;
+      updateDriveUI();
+      await syncFromDriveOnConnect();
+    }
+  });
+}
+window.initGoogleAuth = initGoogleAuth;
+
+function updateDriveUI(){
+  const badge = document.getElementById('drive-status-badge');
+  const btnConnect = document.getElementById('btn-drive-connect');
+  const btnSync = document.getElementById('btn-drive-sync');
+  const btnDisconnect = document.getElementById('btn-drive-disconnect');
+  if(!badge) return;
+  if(driveConnected){
+    badge.textContent = '🟢 Terhubung ke Google Drive';
+    badge.classList.add('connected');
+    btnConnect.style.display = 'none';
+    btnSync.style.display = 'inline-flex';
+    btnDisconnect.style.display = 'inline-flex';
+  } else {
+    badge.textContent = '⚪ Belum terhubung';
+    badge.classList.remove('connected');
+    btnConnect.style.display = 'inline-flex';
+    btnSync.style.display = 'none';
+    btnDisconnect.style.display = 'none';
+  }
+}
+
+async function driveFindFileId(){
+  if(driveFileId) return driveFileId;
+  const q = encodeURIComponent(`name='${DRIVE_FILENAME}' and trashed=false`);
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id,name)`, {
+    headers: { Authorization: `Bearer ${driveAccessToken}` }
+  });
+  if(!res.ok) throw new Error('Gagal mencari file di Drive');
+  const data = await res.json();
+  if(data.files && data.files.length > 0){
+    driveFileId = data.files[0].id;
+    localStorage.setItem(DRIVE_FILE_ID_KEY, driveFileId);
+  }
+  return driveFileId;
+}
+
+async function driveReadData(){
+  const id = await driveFindFileId();
+  if(!id) return null;
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`, {
+    headers: { Authorization: `Bearer ${driveAccessToken}` }
+  });
+  if(!res.ok) return null;
+  try{ return await res.json(); } catch(e){ return null; }
+}
+
+async function driveWriteData(data){
+  const content = JSON.stringify(data);
+  const id = await driveFindFileId();
+  if(id){
+    const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${driveAccessToken}`, 'Content-Type': 'application/json' },
+      body: content
+    });
+    if(!res.ok) throw new Error('Gagal memperbarui file di Drive');
+  } else {
+    const boundary = '-------eskulboundary' + Date.now();
+    const metadata = { name: DRIVE_FILENAME, mimeType: 'application/json' };
+    const body =
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n` +
+      `--${boundary}\r\nContent-Type: application/json\r\n\r\n${content}\r\n` +
+      `--${boundary}--`;
+    const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${driveAccessToken}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
+      body
+    });
+    if(!res.ok) throw new Error('Gagal membuat file di Drive');
+    const created = await res.json();
+    driveFileId = created.id;
+    localStorage.setItem(DRIVE_FILE_ID_KEY, driveFileId);
+  }
+}
+
+async function syncFromDriveOnConnect(){
+  try{
+    const remote = await driveReadData();
+    if(remote && (remote.eskuls || remote.peserta)){
+      state = { eskuls: remote.eskuls || [], peserta: remote.peserta || [] };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      toast('Data berhasil dimuat dari Google Drive.', 'ok');
+    } else {
+      await driveWriteData(state);
+      toast('Data awal berhasil disimpan ke Google Drive.', 'ok');
+    }
+    renderGrid();
+    if(document.getElementById('admin-view').style.display !== 'none') renderAll();
+  }catch(e){
+    toast('Gagal sinkronisasi dengan Google Drive.', 'warn');
+  }
+}
+
+function scheduleDriveSync(){
+  if(!driveConnected) return;
+  clearTimeout(driveSyncTimeout);
+  driveSyncTimeout = setTimeout(() => {
+    driveWriteData(state).catch(() => toast('Gagal menyinkronkan ke Google Drive.', 'warn'));
+  }, 1200);
+}
+
+function defaultData(){
+  return {
+    eskuls: [
+      { id: cryptoId(), name: 'Pramuka', emoji: '🏕️', color: 'teal', quota: 25 },
+      { id: cryptoId(), name: 'Futsal', emoji: '⚽', color: 'blue', quota: 16 },
+      { id: cryptoId(), name: 'Tari Tradisional', emoji: '💃', color: 'pink', quota: 12 },
+      { id: cryptoId(), name: 'Melukis', emoji: '🎨', color: 'yellow', quota: 15 },
+      { id: cryptoId(), name: 'Paduan Suara', emoji: '🎤', color: 'purple', quota: 20 },
+      { id: cryptoId(), name: 'Robotik', emoji: '🤖', color: 'red', quota: 10 },
+    ],
+    peserta: []
+  };
+}
+function cryptoId(){ return 'id-' + Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4); }
+
+function loadData(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    state = raw ? JSON.parse(raw) : defaultData();
+    if(!raw) saveData();
+  }catch(e){ state = defaultData(); saveData(); }
+}
+function saveData(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  catch(e){ toast('Gagal menyimpan data. Coba lagi ya.', 'warn'); }
+  scheduleDriveSync();
+}
+window.addEventListener('storage', (e) => {
+  if(e.key === STORAGE_KEY){
+    loadData();
+    renderGrid();
+    if(document.getElementById('admin-view').style.display !== 'none') renderAll();
+  }
+});
+
+function toast(msg, type='ok'){
+  const wrap = document.getElementById('toast-wrap');
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  const icon = type === 'ok' ? '✅' : type === 'warn' ? '🚫' : 'ℹ️';
+  el.innerHTML = `<span>${icon}</span><span>${msg}</span>`;
+  wrap.appendChild(el);
+  setTimeout(()=>{ el.style.transition='opacity .3s ease'; el.style.opacity='0'; setTimeout(()=>el.remove(),300); }, 3600);
+}
+function escapeHtml(str){ const d = document.createElement('div'); d.textContent = str; return d.innerHTML; }
+function countFor(eskulId){ return state.peserta.filter(p => p.eskulId === eskulId).length; }
+
+// ---------- NAVIGASI ANTAR HALAMAN ----------
+function gotoAdmin(){
+  document.getElementById('page-pengunjung').style.display = 'none';
+  document.getElementById('page-admin').style.display = 'block';
+  if(sessionStorage.getItem(SESSION_KEY) === '1'){ showAdmin(); }
+}
+function gotoPengunjung(){
+  document.getElementById('page-admin').style.display = 'none';
+  document.getElementById('page-pengunjung').style.display = 'block';
+  loadData();
+  renderGrid();
+}
+document.getElementById('btn-goto-admin').addEventListener('click', gotoAdmin);
+document.getElementById('btn-goto-pengunjung').addEventListener('click', gotoPengunjung);
+
+// ---------- HALAMAN PENGUNJUNG: DAFTAR ESKUL ----------
+function renderGrid(){
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  if(state.eskuls.length === 0){
+    grid.innerHTML = '<div class="empty">Belum ada eskul yang dibuka. Silakan cek kembali nanti ya.</div>';
+    return;
+  }
+  state.eskuls.forEach((ek, i) => {
+    const filled = countFor(ek.id);
+    const pct = Math.min(100, Math.round((filled / ek.quota) * 100));
+    const full = filled >= ek.quota;
+    const tilt = (i % 2 === 0 ? -1.4 : 1.4);
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.style.setProperty('--tilt', tilt + 'deg');
+    card.style.setProperty('--pin-color', COLORS[ek.color] || COLORS.blue);
+    card.style.setProperty('--btn-color', COLORS[ek.color] || COLORS.blue);
+    card.innerHTML = `
+      <div class="pin"></div>
+      ${full ? '<div class="ribbon">PENUH</div>' : ''}
+      <span class="emoji">${ek.emoji || '⭐'}</span>
+      <h3>${escapeHtml(ek.name)}</h3>
+      <div class="kuota-label">${filled} / ${ek.quota} peserta</div>
+      <div class="meter"><div class="meter-fill" style="width:${pct}%; background:${COLORS[ek.color] || COLORS.blue};"></div></div>
+      <button class="daftar" ${full ? 'disabled' : ''} data-id="${ek.id}">${full ? 'Kuota Penuh' : 'Daftar Sekarang'}</button>
+    `;
+    card.querySelector('button.daftar').addEventListener('click', () => {
+      if(full){ toast(`Yah, eskul ${ek.name} sudah penuh. Coba pilih eskul lain, ya!`, 'warn'); return; }
+      openModal(ek.id);
+    });
+    grid.appendChild(card);
+  });
+}
+
+function openModal(eskulId){
+  selectedEskulId = eskulId;
+  const ek = state.eskuls.find(e => e.id === eskulId);
+  const root = document.getElementById('modal-root');
+  root.innerHTML = `
+    <div class="modal-backdrop" id="modal-backdrop">
+      <div class="modal">
+        <h2>${ek.emoji} Daftar ${escapeHtml(ek.name)}</h2>
+        <div class="sub">Sisa kuota: ${ek.quota - countFor(ek.id)} peserta</div>
+        <div class="field"><label>Nama Siswa</label><input id="input-nama" type="text" placeholder="Nama lengkap"></div>
+        <div class="field"><label>Kelas</label><input id="input-kelas" type="text" placeholder="Contoh: 4B"></div>
+        <div class="modal-actions">
+          <button class="btn-cancel" id="btn-cancel">Batal</button>
+          <button class="btn-submit" id="btn-submit">Daftar</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.getElementById('btn-cancel').addEventListener('click', closeModal);
+  document.getElementById('modal-backdrop').addEventListener('click', (e) => { if(e.target.id === 'modal-backdrop') closeModal(); });
+  document.getElementById('btn-submit').addEventListener('click', submitRegistration);
+}
+function closeModal(){ document.getElementById('modal-root').innerHTML = ''; selectedEskulId = null; }
+
+function submitRegistration(){
+  const nama = document.getElementById('input-nama').value.trim();
+  const kelas = document.getElementById('input-kelas').value.trim();
+  if(!nama || !kelas){ toast('Isi nama dan kelas terlebih dahulu, ya.', 'warn'); return; }
+  loadData(); // ambil data terbaru sebelum menulis, mencegah bentrok
+  const ek = state.eskuls.find(e => e.id === selectedEskulId);
+  if(!ek){ toast('Eskul ini sudah tidak tersedia.', 'warn'); closeModal(); renderGrid(); return; }
+  const filledNow = countFor(ek.id);
+  if(filledNow >= ek.quota){
+    toast(`Maaf, eskul ${ek.name} baru saja penuh.`, 'warn');
+    closeModal(); renderGrid(); return;
+  }
+  state.peserta.push({ id: cryptoId(), name: nama, kelas, eskulId: ek.id, ts: Date.now() });
+  saveData();
+  closeModal();
+  renderGrid();
+  const newFilled = countFor(ek.id);
+  toast(`${nama} berhasil didaftarkan ke ${ek.name}!`, 'ok');
+  if(newFilled >= ek.quota){ setTimeout(() => toast(`Eskul ${ek.name} sekarang sudah PENUH.`, 'warn'), 500); }
+}
+
+// ---------- HALAMAN ADMIN: LOGIN ----------
+document.getElementById('btn-login').addEventListener('click', doLogin);
+document.getElementById('login-pass').addEventListener('keydown', (e) => { if(e.key === 'Enter') doLogin(); });
+
+function doLogin(){
+  const u = document.getElementById('login-user').value.trim();
+  const p = document.getElementById('login-pass').value;
+  const errEl = document.getElementById('login-error');
+  if(u === ADMIN_USERNAME && p === ADMIN_PASSWORD){
+    sessionStorage.setItem(SESSION_KEY, '1');
+    errEl.textContent = '';
+    showAdmin();
+  } else {
+    errEl.textContent = 'Username atau password salah.';
+  }
+}
+document.getElementById('btn-logout').addEventListener('click', () => {
+  sessionStorage.removeItem(SESSION_KEY);
+  document.getElementById('admin-view').style.display = 'none';
+  document.getElementById('login-wrap').style.display = 'flex';
+  document.getElementById('login-user').value = '';
+  document.getElementById('login-pass').value = '';
+});
+
+function showAdmin(){
+  document.getElementById('login-wrap').style.display = 'none';
+  document.getElementById('admin-view').style.display = 'block';
+  loadData();
+  renderAll();
+}
+
+// ---------- ADMIN ACTIONS ----------
+document.getElementById('btn-add-eskul').addEventListener('click', () => {
+  const name = document.getElementById('new-name').value.trim();
+  const emoji = document.getElementById('new-emoji').value.trim() || '⭐';
+  const color = document.getElementById('new-color').value;
+  const quota = parseInt(document.getElementById('new-quota').value, 10);
+  if(!name){ toast('Nama eskul tidak boleh kosong.', 'warn'); return; }
+  if(!quota || quota < 1){ toast('Kuota harus lebih dari 0.', 'warn'); return; }
+  state.eskuls.push({ id: cryptoId(), name, emoji, color, quota });
+  saveData();
+  document.getElementById('new-name').value = '';
+  document.getElementById('new-emoji').value = '';
+  document.getElementById('new-quota').value = 20;
+  renderAll();
+  toast(`Eskul ${name} berhasil ditambahkan.`, 'ok');
+});
+
+function renderAll(){ renderAdminList(); renderRoster(); }
+
+function renderAdminList(){
+  const wrap = document.getElementById('admin-eskul-list');
+  wrap.innerHTML = '';
+  if(state.eskuls.length === 0){ wrap.innerHTML = '<div class="empty">Belum ada eskul.</div>'; return; }
+  state.eskuls.forEach(ek => {
+    const filled = countFor(ek.id);
+    const full = filled >= ek.quota;
+    const row = document.createElement('div');
+    row.className = 'admin-eskul-row';
+    row.innerHTML = `
+      <span class="name">${ek.emoji} ${escapeHtml(ek.name)}</span>
+      <span class="filled-tag">${filled}/${ek.quota} ${full ? '🚫 penuh' : ''}</span>
+      <input type="number" min="${filled}" value="${ek.quota}" data-id="${ek.id}" class="quota-input">
+      <button class="danger" data-id="${ek.id}">Hapus</button>
+    `;
+    row.querySelector('.quota-input').addEventListener('change', (e) => {
+      let val = parseInt(e.target.value, 10);
+      if(!val || val < filled){
+        val = Math.max(filled, 1); e.target.value = val;
+        toast('Kuota tidak boleh kurang dari jumlah peserta terdaftar.', 'warn');
+      }
+      ek.quota = val; saveData(); renderAll();
+    });
+    row.querySelector('.danger').addEventListener('click', () => {
+      if(!confirm(`Hapus eskul "${ek.name}"? Semua data pendaftar eskul ini juga akan dihapus.`)) return;
+      state.eskuls = state.eskuls.filter(x => x.id !== ek.id);
+      state.peserta = state.peserta.filter(p => p.eskulId !== ek.id);
+      saveData(); renderAll();
+      toast(`Eskul ${ek.name} dihapus.`, 'info');
+    });
+    wrap.appendChild(row);
+  });
+}
+
+function renderRoster(){
+  const wrap = document.getElementById('roster-wrap');
+  const hasData = state.peserta.length > 0;
+  document.getElementById('btn-download-excel').disabled = !hasData;
+  document.getElementById('btn-download-word').disabled = !hasData;
+  if(!hasData){ wrap.innerHTML = '<div class="empty">Belum ada siswa yang mendaftar.</div>'; return; }
+  const rows = [...state.peserta].sort((a,b)=>b.ts-a.ts).map(p => {
+    const ek = state.eskuls.find(e => e.id === p.eskulId);
+    return `<tr><td>${escapeHtml(p.name)}</td><td>${escapeHtml(p.kelas)}</td><td>${ek ? ek.emoji + ' ' + escapeHtml(ek.name) : '(dihapus)'}</td></tr>`;
+  }).join('');
+  wrap.innerHTML = `
+    <table class="roster">
+      <thead><tr><th>Nama</th><th>Kelas</th><th>Eskul</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="save-note">Total pendaftar: ${state.peserta.length} siswa</div>
+  `;
+}
+
+// ---------- DOWNLOAD DATA ----------
+function rosterRows(){
+  return [...state.peserta].sort((a,b)=>b.ts-a.ts).map(p => {
+    const ek = state.eskuls.find(e => e.id === p.eskulId);
+    return { Nama: p.name, Kelas: p.kelas, Eskul: ek ? ek.name : '(dihapus)' };
+  });
+}
+
+document.getElementById('btn-download-excel').addEventListener('click', () => {
+  const data = rosterRows();
+  if(data.length === 0) return;
+  const ws = XLSX.utils.json_to_sheet(data);
+  ws['!cols'] = [{wch:24},{wch:10},{wch:22}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Peserta Eskul');
+  const tanggal = new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb, `daftar-peserta-eskul-${tanggal}.xlsx`);
+  toast('File Excel berhasil diunduh.', 'ok');
+});
+
+document.getElementById('btn-download-word').addEventListener('click', () => {
+  const data = rosterRows();
+  if(data.length === 0) return;
+  const tanggal = new Date().toLocaleDateString('id-ID', { day:'numeric', month:'long', year:'numeric' });
+  const rowsHtml = data.map(r => `<tr><td>${escapeHtml(r.Nama)}</td><td>${escapeHtml(r.Kelas)}</td><td>${escapeHtml(r.Eskul)}</td></tr>`).join('');
+  const htmlDoc = `
+    <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+    <head><meta charset="utf-8"><title>Daftar Peserta Eskul</title></head>
+    <body>
+      <h2>Daftar Peserta Ekstrakurikuler</h2>
+      <p>Diunduh pada: ${tanggal}</p>
+      <table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;">
+        <tr style="background:#234436;color:#fff;"><th>Nama</th><th>Kelas</th><th>Eskul</th></tr>
+        ${rowsHtml}
+      </table>
+      <p>Total pendaftar: ${data.length} siswa</p>
+    </body>
+    </html>
+  `;
+  const blob = new Blob(['\ufeff', htmlDoc], { type: 'application/msword' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `daftar-peserta-eskul-${new Date().toISOString().slice(0,10)}.doc`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  toast('File Word berhasil diunduh.', 'ok');
+});
+
+// ---------- TOMBOL GOOGLE DRIVE ----------
+document.getElementById('btn-drive-connect').addEventListener('click', () => {
+  if(GOOGLE_CLIENT_ID.indexOf('GANTI_DENGAN') === 0){
+    toast('Google Drive belum dikonfigurasi. Isi GOOGLE_CLIENT_ID di kode terlebih dahulu.', 'warn');
+    return;
+  }
+  if(!driveTokenClient){
+    toast('Google belum siap. Periksa koneksi internet, lalu coba lagi.', 'warn');
+    return;
+  }
+  driveTokenClient.requestAccessToken({ prompt: 'consent' });
+});
+document.getElementById('btn-drive-sync').addEventListener('click', async () => {
+  if(!driveConnected) return;
+  try{ await driveWriteData(state); toast('Data berhasil disinkronkan ke Google Drive.', 'ok'); }
+  catch(e){ toast('Gagal menyinkronkan ke Google Drive.', 'warn'); }
+});
+document.getElementById('btn-drive-disconnect').addEventListener('click', () => {
+  driveAccessToken = null;
+  driveConnected = false;
+  updateDriveUI();
+  toast('Koneksi Google Drive diputuskan.', 'info');
+});
+
+// ---------- INIT ----------
+loadData();
+renderGrid();
+updateDriveUI();
+</script>
+</body>
+</html>
